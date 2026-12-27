@@ -1,0 +1,49 @@
+name: RK Diag
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show runner IP
+        continue-on-error: true
+        run: |
+          curl -4 -s --max-time 10 https://api.ipify.org || echo "IP_FAIL"
+          echo ""
+          curl -4 -s --max-time 10 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp|colo)" || echo "CF_FAIL"
+
+      - name: Install system deps
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libglib2.0-0 libgl1 || echo "APT_FAIL"
+
+      - name: Install python deps
+        continue-on-error: true
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir ddddocr requests 2>&1 | tail -40
+          echo "PIP_EXIT_DONE"
+
+      - name: Verify imports
+        continue-on-error: true
+        run: |
+          python -c "import ddddocr, requests; print('DEPS_OK')" || echo "DEPS_FAIL"
+
+      - name: Probe target without attacking
+        continue-on-error: true
+        run: |
+          python probe.py
+
+      - name: Run PoC
+        continue-on-error: true
+        run: |
+          python poc.py || echo "POC_EXIT_CODE_SEEN"
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "DIAG_DONE"
+          ls -la
