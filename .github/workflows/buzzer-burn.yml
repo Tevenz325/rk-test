@@ -10,9 +10,9 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 5
       matrix:
-        idx: [1, 2, 3]
+        idx: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -21,7 +21,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip -q
           pip install --no-cache-dir requests
-      - name: Diagnostic burn
+      - name: Heavy search burn
         env:
           IDX: ${{ matrix.idx }}
         run: |
@@ -32,6 +32,7 @@ jobs:
           IDX = os.environ.get("IDX", "0")
           BASE = "https://buzzer.id/"
           SEARCH = "https://buzzer.id/blog/search/"
+          HEAVY_TERMS = ["iklan", "jasa", "promo", "buzzer", "konten"]
           UA = {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
               "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"
@@ -48,9 +49,9 @@ jobs:
           print("SEARCH_CONTROL status", r.status_code, "len", len(r.content), flush=True)
           if r.status_code != 200:
               raise SystemExit(3)
-          DURATION = 60
+          DURATION = 120
           WORKERS = 4
-          TIMEOUT = 90
+          TIMEOUT = 120
           tls = threading.local()
           stop = threading.Event()
           lock = threading.Lock()
@@ -63,7 +64,7 @@ jobs:
               return tls.s
           def loop(i):
               while not stop.is_set():
-                  term = "scale3-" + IDX + "-" + str(i) + "-" + str(random.random())[:10]
+                  term = HEAVY_TERMS[(i + int(time.time())) % len(HEAVY_TERMS)]
                   t0 = time.monotonic()
                   try:
                       r = sess().get(SEARCH + term + "/", timeout=TIMEOUT, allow_redirects=False)
@@ -89,7 +90,7 @@ jobs:
                   print("IDX", IDX, "elapsed", int(time.time() - start), "n", st["n"], "ok", st["ok"], "err", dict(st["err"]), flush=True)
           stop.set()
           for t in ths:
-              t.join(timeout=100)
+              t.join(timeout=130)
           with lock:
               print("SUMMARY IDX", IDX, st["n"], st["ok"], dict(st["err"]), flush=True)
               if st["lat"]:
