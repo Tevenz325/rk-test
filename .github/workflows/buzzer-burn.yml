@@ -26,53 +26,43 @@ jobs:
           IDX: ${{ matrix.idx }}
         run: |
           python - <<'PY'
-          import os, time, threading, random, statistics
+          import os, time, threading, statistics
           from collections import Counter
           import requests
           IDX = os.environ.get("IDX", "0")
-          BASE = "https://buzzer.id/"
           SEARCH = "https://buzzer.id/blog/search/"
-          HEAVY_TERMS = ["iklan", "jasa", "promo", "buzzer", "konten"]
-          UA = {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-              "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"
-          }
-          s = requests.Session()
-          s.headers.update(UA)
-          print("=== CONTROL 1: GET / ===", flush=True)
-          r = s.get(BASE, timeout=45)
+          TERMS = ["iklan", "jasa", "promo"]
+          UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"}
+          s = requests.Session(); s.headers.update(UA)
+          r = s.get(SEARCH + TERMS[0] + "/", timeout=120)
           print("CONTROL status", r.status_code, "len", len(r.content), flush=True)
           if r.status_code != 200:
               raise SystemExit(2)
-          print("=== CONTROL 2: GET /blog/search/iklan/ ===", flush=True)
-          r = s.get(SEARCH + "iklan/", timeout=120)
-          print("SEARCH_CONTROL status", r.status_code, "len", len(r.content), flush=True)
-          if r.status_code != 200:
-              raise SystemExit(3)
-          DURATION = 120
-          WORKERS = 4
+          DURATION = 150
+          WORKERS = 12
           TIMEOUT = 120
           tls = threading.local()
           stop = threading.Event()
           lock = threading.Lock()
-          st = {"n": 0, "ok": 0, "err": Counter(), "lat": []}
+          st = {"n": 0, "ok": 0, "bad": Counter(), "err": Counter(), "lat": []}
           def sess():
               if not hasattr(tls, "s"):
-                  x = requests.Session()
-                  x.headers.update(UA)
-                  tls.s = x
+                  x = requests.Session(); x.headers.update(UA); tls.s = x
               return tls.s
           def loop(i):
               while not stop.is_set():
-                  term = HEAVY_TERMS[(i + int(time.time())) % len(HEAVY_TERMS)]
+                  term = TERMS[(i + int(time.time())) % len(TERMS)]
                   t0 = time.monotonic()
                   try:
-                      r = sess().get(SEARCH + term + "/", timeout=TIMEOUT, allow_redirects=False)
+                      rr = sess().get(SEARCH + term + "/", timeout=TIMEOUT, allow_redirects=False)
                       dt = (time.monotonic() - t0) * 1000
                       with lock:
                           st["n"] += 1
-                          if r.status_code == 200:
+                          if rr.status_code == 200:
                               st["ok"] += 1
+                          else:
+                              st["bad"][rr.status_code] += 1
                           st["lat"].append(dt)
                   except Exception as e:
                       dt = (time.monotonic() - t0) * 1000
@@ -81,18 +71,16 @@ jobs:
                           st["err"][type(e).__name__] += 1
                           st["lat"].append(dt)
           ths = [threading.Thread(target=loop, args=(i,), daemon=True) for i in range(WORKERS)]
-          for t in ths:
-              t.start()
+          for t in ths: t.start()
           start = time.time()
           while time.time() - start < DURATION:
               time.sleep(10)
               with lock:
-                  print("IDX", IDX, "elapsed", int(time.time() - start), "n", st["n"], "ok", st["ok"], "err", dict(st["err"]), flush=True)
+                  print("IDX", IDX, "elapsed", int(time.time()-start), "n", st["n"], "ok", st["ok"], "bad", dict(st["bad"]), "err", dict(st["err"]), flush=True)
           stop.set()
-          for t in ths:
-              t.join(timeout=130)
+          for t in ths: t.join(timeout=130)
           with lock:
-              print("SUMMARY IDX", IDX, st["n"], st["ok"], dict(st["err"]), flush=True)
+              print("SUMMARY IDX", IDX, st["n"], st["ok"], dict(st["bad"]), dict(st["err"]), flush=True)
               if st["lat"]:
                   print("lat_avg", statistics.mean(st["lat"]), "lat_max", max(st["lat"]), flush=True)
           PY
