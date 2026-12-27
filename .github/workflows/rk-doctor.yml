@@ -1,0 +1,52 @@
+name: RK Doctor
+
+on:
+  workflow_dispatch:
+
+jobs:
+  doctor:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Show IP
+        run: |
+          curl -4 -s https://api.ipify.org || echo "IP_FAIL"
+          echo ""
+          curl -4 -s --max-time 10 https://www.cloudflare.com/cdn-cgi/trace || echo "CF_FAIL"
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-0 libgl1
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir ddddocr requests
+
+      - name: Verify ddddocr import
+        run: |
+          python -c "import ddddocr, requests; print('DEPS_OK')"
+
+      - name: GET form only (no attack)
+        run: |
+          python - <<'PY'
+import requests, re
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+s = requests.Session()
+s.headers.update({"User-Agent": UA})
+
+r = s.get("https://rajakomen.com/advertiser/daftar.php", timeout=30)
+print("STATUS:", r.status_code)
+print("LEN:", len(r.text))
+
+m = re.search(r'csrf_token"\s+value="([0-9a-f]+)"', r.text)
+print("CSRF_FOUND:", bool(m))
+
+hits = [x for x in ["Terlalu banyak", "Input nama anda", "form1"] if x in r.text]
+print("MARKERS:", hits)
+PY
