@@ -10,8 +10,9 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
-        idx: [1]
+        idx: [1, 2, 3]
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -47,7 +48,7 @@ jobs:
           print("SEARCH_CONTROL status", r.status_code, "len", len(r.content), flush=True)
           if r.status_code != 200:
               raise SystemExit(3)
-          DURATION = 45
+          DURATION = 60
           WORKERS = 4
           TIMEOUT = 90
           tls = threading.local()
@@ -62,7 +63,7 @@ jobs:
               return tls.s
           def loop(i):
               while not stop.is_set():
-                  term = "poc-" + IDX + "-" + str(i) + "-" + str(random.random())[:10]
+                  term = "scale3-" + IDX + "-" + str(i) + "-" + str(random.random())[:10]
                   t0 = time.monotonic()
                   try:
                       r = sess().get(SEARCH + term + "/", timeout=TIMEOUT, allow_redirects=False)
