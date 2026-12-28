@@ -1,6 +1,8 @@
 name: Buzzer OTP Flood
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "33 */2 * * *"
 concurrency:
   group: buzzer-otp-flood
   cancel-in-progress: true
