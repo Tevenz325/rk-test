@@ -1,0 +1,83 @@
+name: Buzzer Cooldown Test
+on:
+  workflow_dispatch:
+concurrency:
+  group: buzzer-cooldown-test
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        idx: [1, 2, 3]
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip -q
+          pip install --no-cache-dir requests
+      - name: Probe cooldown across IPs
+        env:
+          IDX: ${{ matrix.idx }}
+        run: |
+          python - <<'PY'
+          import os, re, json, html, time, requests
+          IDX = os.environ.get("IDX", "0")
+          FORGOT = "https://buzzer.id/lupa-password"
+          EMAIL = "cooldown.probe.git." + IDX + "@example.com"
+          UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"}
+          s = requests.Session(); s.headers.update(UA)
+          H = {"Accept": "*/*", "Content-Type": "application/json", "X-Livewire": "1",
+               "Origin": "https://buzzer.id", "Referer": FORGOT,
+               "Cache-Control": "no-cache", "Pragma": "no-cache"}
+          r = s.get(FORGOT, timeout=30)
+          print("IDX", IDX, "PAGE", r.status_code, flush=True)
+          if r.status_code != 200:
+              raise SystemExit(2)
+          tok = re.search(r'data-csrf="([^"]+)"', r.text).group(1)
+          upd = re.search(r'data-update-uri="([^"]+)"', r.text).group(1)
+          comp = None
+          for m in re.finditer(r'wire:snapshot="([^"]+)"', r.text):
+              try:
+                  o = json.loads(html.unescape(m.group(1)))
+              except Exception:
+                  continue
+              if o.get("memo", {}).get("name") == "frontend.auth.forgot-password":
+                  comp = o
+                  break
+          if comp is None:
+              raise SystemExit(3)
+          snap = json.dumps(comp, separators=(",", ":"))
+          def call(updates, method, label):
+              payload = {"_token": tok,
+                         "components": [{"snapshot": snap, "updates": updates,
+                                         "calls": [{"method": method, "params": [], "metadata": {}}]}]}
+              rr = s.post(upd, data=json.dumps(payload, separators=(",", ":")),
+                          headers=H, timeout=40, allow_redirects=False)
+              err = None
+              try:
+                  j = rr.json()
+                  sn = j.get("components", [{}])[0].get("snapshot")
+                  if isinstance(sn, str):
+                      sn = json.loads(sn)
+                  if isinstance(sn, dict):
+                      err = sn.get("memo", {}).get("errors")
+              except Exception:
+                  pass
+              print("IDX", IDX, label, "status", rr.status_code, "errors", json.dumps(err, ensure_ascii=False), flush=True)
+          # attempt 1 untuk email unik per job
+          call({"email": EMAIL, "cfTurnstileResponse": "x"}, "requestOtp", "attempt_1")
+          time.sleep(3)
+          # attempt 2: kalau cooldown per-EMAIL, harusnya ditolak dengan tunggu X detik
+          call({"email": EMAIL, "cfTurnstileResponse": "x"}, "requestOtp", "attempt_2_same_email")
+          time.sleep(2)
+          # attempt 3 dengan email BERBEDA dari IP yang sama
+          call({"email": "cooldown.probe.git." + IDX + ".b@example.com", "cfTurnstileResponse": "x"}, "requestOtp", "attempt_3_other_email")
+          print("IDX", IDX, "SELESAI", flush=True)
+          PY
