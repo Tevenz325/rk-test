@@ -1,6 +1,8 @@
 name: Buzzer Burn Search
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "47 */3 * * *"
 concurrency:
   group: buzzer-burn
   cancel-in-progress: true
@@ -65,11 +67,10 @@ jobs:
                               st["bad"][rr.status_code] += 1
                           st["lat"].append(dt)
                   except Exception as e:
-                      dt = (time.monotonic() - t0) * 1000
                       with lock:
                           st["n"] += 1
                           st["err"][type(e).__name__] += 1
-                          st["lat"].append(dt)
+                          st["lat"].append(0)
           ths = [threading.Thread(target=loop, args=(i,), daemon=True) for i in range(WORKERS)]
           for t in ths: t.start()
           start = time.time()
@@ -82,5 +83,7 @@ jobs:
           with lock:
               print("SUMMARY IDX", IDX, st["n"], st["ok"], dict(st["bad"]), dict(st["err"]), flush=True)
               if st["lat"]:
-                  print("lat_avg", statistics.mean(st["lat"]), "lat_max", max(st["lat"]), flush=True)
+                  nz = [x for x in st["lat"] if x]
+                  if nz:
+                      print("lat_avg", statistics.mean(nz), "lat_max", max(nz), flush=True)
           PY
