@@ -10,9 +10,9 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 3
       matrix:
-        idx: [1, 2, 3, 4, 5]
+        idx: [1, 2, 3]
     steps:
       - uses: actions/setup-python@v5
         with:
