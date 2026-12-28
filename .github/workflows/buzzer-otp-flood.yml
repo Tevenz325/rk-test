@@ -21,6 +21,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip -q
           pip install --no-cache-dir requests
+      - name: Stagger start
+        env:
+          IDX: ${{ matrix.idx }}
+        run: |
+          DELAY=$(( (${IDX:-1} - 1) * 20 ))
+          echo "Stagger delay: $DELAY seconds"
+          sleep "$DELAY"
       - name: OTP flood to admin
         env:
           IDX: ${{ matrix.idx }}
