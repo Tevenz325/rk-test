@@ -82,7 +82,7 @@ jobs:
                   print("PREP_FAIL", snap, flush=True)
                   time.sleep(2)
                   continue
-              email = "debug." + str(i) + "-" + str(int(time.time())) + "@buzzer.id"
+              email = "targetflood.admin+1-" + str(i) + "-" + str(int(time.time())) + "@buzzer.id"
               payload = {"_token": tok,
                          "components": [{"snapshot": snap,
                                          "updates": {"email": email, "cfTurnstileResponse": "x"},
